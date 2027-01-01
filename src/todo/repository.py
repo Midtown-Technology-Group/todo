@@ -116,15 +116,22 @@ class TodoRepository:
         )
 
     def complete_item(self, item_id: str) -> None:
-        list_id = self._resolve_item(item_id).list_id
-        self.graph_client.patch(
-            f"/me/todo/lists/{list_id}/tasks/{item_id}",
-            {"status": "completed"},
-        )
+        self.complete_selected_item(self._resolve_item(item_id))
+
+    def complete_selected_item(self, item: TodoItem) -> None:
+        self.graph_client.patch(self._item_path(item), {"status": "completed"})
 
     def remove_item(self, item_id: str) -> None:
-        list_id = self._resolve_item(item_id).list_id
-        self.graph_client.delete(f"/me/todo/lists/{list_id}/tasks/{item_id}")
+        self.remove_selected_item(self._resolve_item(item_id))
+
+    def remove_selected_item(self, item: TodoItem) -> None:
+        self.graph_client.delete(self._item_path(item))
+
+    @staticmethod
+    def _item_path(item: TodoItem) -> str:
+        if not item.list_id or not item.id:
+            raise ValueError("A selected task needs both a list ID and a task ID.")
+        return f"/me/todo/lists/{item.list_id}/tasks/{item.id}"
 
     def remove_list(self, name: str) -> bool:
         list_id = self._resolve_list_id(name)
