@@ -112,18 +112,17 @@ def test_no_match_writes_nothing_and_default_uses_first_match(action, method):
     assert client.writes == [(method, f"{LISTS}/b/tasks/b0")]
 
 
-def test_repeated_row_can_be_completed_twice_but_deleted_only_once(monkeypatch):
-    client = TaskClient()
-    get_all = client.get_all
-
-    def repeat_row(path):
-        page = get_all(path)
-        if path == f"{LISTS}/a/tasks" and "a0" in client.tasks["a"]:
+class RepeatedRowClient(TaskClient):
+    def get_all(self, path):
+        page = super().get_all(path)
+        if path == f"{LISTS}/a/tasks" and "a0" in self.tasks["a"]:
             rows = page["value"]
             rows.insert(3, {**rows[0], "title": "Updated since the first page"})
         return page
 
-    monkeypatch.setattr(client, "get_all", repeat_row)
+
+def test_repeated_row_can_be_completed_twice_but_deleted_only_once():
+    client = RepeatedRowClient()
     service = TodoService(TodoRepository(client))
     assert service.complete_items(ids=["a0", "a2"]) == 3
     assert client.writes == [
@@ -135,6 +134,19 @@ def test_repeated_row_can_be_completed_twice_but_deleted_only_once(monkeypatch):
     assert client.writes == [
         ("delete", f"{LISTS}/a/tasks/{key}") for key in ("a0", "a1", "a2")
     ]
+
+
+@pytest.mark.parametrize("list_name", [None, "Other"])
+def test_repeated_delete_cannot_take_the_same_id_from_another_list(list_name):
+    client = RepeatedRowClient()
+    client.tasks["b"]["a0"] = "notStarted"
+    service = TodoService(TodoRepository(client))
+
+    with pytest.raises(ValueError, match="No item found with id 'a0'"):
+        service.remove_items(ids=["a0"], list_name=list_name)
+
+    assert client.writes == [("delete", f"{LISTS}/a/tasks/a0")]
+    assert "a0" in client.tasks["b"]
 
 
 @pytest.mark.parametrize("error", [RuntimeError, KeyboardInterrupt])

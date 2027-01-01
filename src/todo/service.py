@@ -133,7 +133,8 @@ class TodoService:
             if remove is None:
                 self.repository.remove_item(item.id)
                 continue
-            # A repeated row would no longer resolve after the first delete.
+            # A repeated row was already deleted. Never substitute a task
+            # with the same ID from another list, even a later selection.
             if any(
                 prior.id == item.id and prior.list_id == item.list_id
                 for prior in islice(selected, index)
