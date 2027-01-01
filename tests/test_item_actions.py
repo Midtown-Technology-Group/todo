@@ -112,6 +112,31 @@ def test_no_match_writes_nothing_and_default_uses_first_match(action, method):
     assert client.writes == [(method, f"{LISTS}/b/tasks/b0")]
 
 
+def test_repeated_row_can_be_completed_twice_but_deleted_only_once(monkeypatch):
+    client = TaskClient()
+    get_all = client.get_all
+
+    def repeat_row(path):
+        page = get_all(path)
+        if path == f"{LISTS}/a/tasks" and "a0" in client.tasks["a"]:
+            rows = page["value"]
+            rows.insert(3, {**rows[0], "title": "Updated since the first page"})
+        return page
+
+    monkeypatch.setattr(client, "get_all", repeat_row)
+    service = TodoService(TodoRepository(client))
+    assert service.complete_items(ids=["a0", "a2"]) == 3
+    assert client.writes == [
+        ("patch", f"{LISTS}/a/tasks/{key}") for key in ("a0", "a2", "a0")
+    ]
+    client.writes.clear()
+    with pytest.raises(ValueError, match="No item found with id 'a0'"):
+        service.remove_items(remove_all=True)
+    assert client.writes == [
+        ("delete", f"{LISTS}/a/tasks/{key}") for key in ("a0", "a1", "a2")
+    ]
+
+
 @pytest.mark.parametrize("error", [RuntimeError, KeyboardInterrupt])
 def test_failed_or_cancelled_write_stops_after_prior_success(monkeypatch, error):
     client = TaskClient()

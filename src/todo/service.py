@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import mimetypes
 from datetime import date, datetime
+from itertools import islice
 from pathlib import Path
 
 from todo.models import TodoAttachment, TodoItem, TodoList
@@ -128,11 +129,17 @@ class TodoService:
         if not ids and not remove_all:
             selected = selected[:1]
         remove = getattr(self.repository, "remove_selected_item", None)
-        for item in selected:
-            if remove is not None:
-                remove(item)
-            else:
+        for index, item in enumerate(selected):
+            if remove is None:
                 self.repository.remove_item(item.id)
+                continue
+            # A repeated row would no longer resolve after the first delete.
+            if any(
+                prior.id == item.id and prior.list_id == item.list_id
+                for prior in islice(selected, index)
+            ):
+                raise ValueError(f"No item found with id '{item.id}'.")
+            remove(item)
         return len(selected)
 
     def remove_list(self, name: str) -> bool:
