@@ -5,27 +5,20 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$ProjectRoot = Resolve-Path $ScriptDir
-$VenvPython = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
+$Python = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
+$SearchPaths = @(Join-Path $PSScriptRoot "src")
 $SharedSrc = $env:MTG_SHARED_AUTH_SRC
-if ([string]::IsNullOrWhiteSpace($SharedSrc)) {
-    $SharedSrc = Join-Path (Split-Path -Parent $ProjectRoot) "mtg-microsoft-auth\src"
-}
-if (-not (Test-Path -LiteralPath $SharedSrc -PathType Container)) {
-    Write-Error "Shared auth source directory not found at '$SharedSrc'. Set MTG_SHARED_AUTH_SRC to the mtg-microsoft-auth src directory."
-    exit 1
-}
-$SharedSrc = (Resolve-Path -LiteralPath $SharedSrc).Path
-$TodoSrc = Join-Path $ProjectRoot "src"
-
-if (Test-Path $VenvPython) {
-    $env:PYTHONPATH = "$TodoSrc;$SharedSrc;$env:PYTHONPATH"
-    & $VenvPython -m todo @Arguments
-    exit $LASTEXITCODE
+if (-not [string]::IsNullOrWhiteSpace($SharedSrc)) {
+    if (-not (Test-Path -LiteralPath $SharedSrc -PathType Container)) {
+        Write-Error "Shared auth source directory not found at '$SharedSrc'. Set MTG_SHARED_AUTH_SRC to the mtg-microsoft-auth src directory."
+        exit 1
+    }
+    $SearchPaths += (Resolve-Path -LiteralPath $SharedSrc).Path
 }
 
-$Python = (Get-Command py -ErrorAction SilentlyContinue).Source
+if (-not (Test-Path -LiteralPath $Python -PathType Leaf)) {
+    $Python = (Get-Command py -ErrorAction SilentlyContinue).Source
+}
 if (-not $Python) {
     $Python = (Get-Command python -ErrorAction SilentlyContinue).Source
 }
@@ -34,6 +27,14 @@ if (-not $Python) {
     exit 1
 }
 
-$env:PYTHONPATH = "$TodoSrc;$SharedSrc;$env:PYTHONPATH"
-& $Python -m todo @Arguments
+$OriginalPythonPath = $env:PYTHONPATH
+if ($OriginalPythonPath) {
+    $SearchPaths += $OriginalPythonPath
+}
+try {
+    $env:PYTHONPATH = $SearchPaths -join [IO.Path]::PathSeparator
+    & $Python -m todo @Arguments
+} finally {
+    $env:PYTHONPATH = $OriginalPythonPath
+}
 exit $LASTEXITCODE
