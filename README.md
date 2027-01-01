@@ -10,7 +10,12 @@ Project site: <https://midtown-technology-group.github.io/todo/>
 py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -e .[dev]
+.\invoke.ps1 --help
 ```
+
+The launcher uses the installed `mtg-microsoft-auth` package by default. To test
+a local checkout, set `MTG_SHARED_AUTH_SRC` to its `src` directory. A missing
+directory or a file is rejected. Unset the variable to use the package again.
 
 ## Auth
 

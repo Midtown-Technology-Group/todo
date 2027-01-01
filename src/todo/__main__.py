@@ -1,3 +1,3 @@
-from .main import main
+from todo.main import main
 
 main()
