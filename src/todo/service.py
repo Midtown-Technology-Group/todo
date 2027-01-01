@@ -101,13 +101,15 @@ class TodoService:
     ) -> int:
         items = self.repository.list_items(list_name=list_name, include_completed=False)
         selected = self._filter_items(items, ids=ids, older_than=older_than)
-        if ids or complete_all:
-            for item in selected:
+        if not ids and not complete_all:
+            selected = selected[:1]
+        complete = getattr(self.repository, "complete_selected_item", None)
+        for item in selected:
+            if complete is not None:
+                complete(item)
+            else:
                 self.repository.complete_item(item.id)
-            return len(selected)
-        for item in selected[:1]:
-            self.repository.complete_item(item.id)
-        return len(selected[:1])
+        return len(selected)
 
     def remove_items(
         self,
@@ -123,13 +125,21 @@ class TodoService:
         if older_than:
             items = [item for item in items if item.completed and item.completed < older_than]
         selected = self._filter_items(items, ids=ids)
-        if ids or remove_all:
-            for item in selected:
+        if not ids and not remove_all:
+            selected = selected[:1]
+        remove = getattr(self.repository, "remove_selected_item", None)
+        removed = set()
+        for item in selected:
+            if remove is None:
                 self.repository.remove_item(item.id)
-            return len(selected)
-        for item in selected[:1]:
-            self.repository.remove_item(item.id)
-        return len(selected[:1])
+                continue
+            # A repeated row is already gone. Never substitute a task from another list.
+            identity = (item.list_id, item.id)
+            if identity in removed:
+                raise ValueError(f"No item found with id '{item.id}'.")
+            remove(item)
+            removed.add(identity)
+        return len(selected)
 
     def remove_list(self, name: str) -> bool:
         return self.repository.remove_list(name)
